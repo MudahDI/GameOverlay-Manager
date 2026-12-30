@@ -22,7 +22,7 @@ class ShizukuManager(private val context: Context) {
     companion object {
         private const val REQUEST_CODE = 4107
         private const val BIND_TIMEOUT_MS = 10_000L
-        private const val USER_SERVICE_VERSION = 2
+        private const val USER_SERVICE_VERSION = 3
     }
 
     private val _status = kotlinx.coroutines.flow.MutableStateFlow(ShizukuStatus.NOT_RUNNING)
