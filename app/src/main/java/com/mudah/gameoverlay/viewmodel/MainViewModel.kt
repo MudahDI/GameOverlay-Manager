@@ -269,9 +269,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 val success = bridge.reset(packageName)
-                withContext(Dispatchers.IO) { prefs.remove(packageName) }
-                saved.value = saved.value - packageName
-                banner.value = if (success) "Override dihapus" else "Reset command gagal"
+                if (success) {
+                    withContext(Dispatchers.IO) { prefs.remove(packageName) }
+                    saved.value = saved.value - packageName
+                    banner.value = "$packageName · Config reset confirmed"
+                } else {
+                    banner.value = "$packageName · Reset failed; system override was not confirmed deleted"
+                }
             } catch (e: Exception) {
                 banner.value = e.message ?: "Reset failed"
             } finally {
