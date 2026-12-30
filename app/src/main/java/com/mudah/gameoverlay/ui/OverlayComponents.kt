@@ -222,7 +222,7 @@ fun OverlayConfigSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Render scale · $scalePercent%", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Android 13 GameManager downscale steps: 30–90%. 100% disables downscaling and keeps native resolution.",
+                    "30–90% applies downscale. 100% uses Reset to remove the override and restore the native configuration.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -239,7 +239,7 @@ fun OverlayConfigSheet(
                             selected = kotlin.math.abs(scale - preset) < 0.006f,
                             onClick = { scale = preset },
                             enabled = mode in 2..3 || preset >= 0.995f,
-                            label = { Text("${(preset * 100).toInt()}%") }
+                            label = { Text(if (preset >= 0.995f) "100% · Reset" else "${(preset * 100).toInt()}%") }
                         )
                     }
                 }
@@ -300,12 +300,16 @@ fun OverlayConfigSheet(
                 }
                 Button(
                     onClick = {
-                        onApply(mode, scaleValue, fps, angle && angleAvailable, forceStop)
-                        onDismiss()
+                        if (scale >= 0.995f) {
+                            onReset()
+                        } else {
+                            onApply(mode, scaleValue, fps, angle && angleAvailable, forceStop)
+                            onDismiss()
+                        }
                     },
                     modifier = Modifier.weight(1.5f)
                 ) {
-                    Text("Apply settings")
+                    Text(if (scale >= 0.995f) "Reset to native" else "Apply settings")
                 }
             }
             Spacer(Modifier.height(18.dp))
