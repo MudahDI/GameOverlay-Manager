@@ -241,7 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     targetPackage = packageName
                 )
                 if (forceStop && report.stage != GameManagerStage.FAILED) {
-                    val result = shizuku.execute("am force-stop $packageName")
+                    val result = shizuku.execute("cmd activity force-stop $packageName")
                     appendLog("Force stop", "am force-stop $packageName", result, report.stage, packageName)
                 }
                 val override = SavedGameOverride(
