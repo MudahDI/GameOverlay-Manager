@@ -41,7 +41,9 @@ data class OverlayApplyReport(
     val angleHonored: Boolean,
     val summaryNote: String,
     val configApplied: Boolean = false,
-    val visualScalingConfirmed: Boolean = false
+    val visualScalingConfirmed: Boolean = false,
+    val commandText: String = "",
+    val executionResult: ShellResult? = null
 )
 
 data class ShellResult(
