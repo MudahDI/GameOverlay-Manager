@@ -54,7 +54,7 @@ fun FilterAndSearchBar(query:String,activeFilter:AppFilter,onQueryChange:(String
 fun AppOverlayRow(item:InstalledAppItem,onClick:()->Unit){
     val active=item.activeRecord?.modes?.get(item.savedOverride?.mode?:2)?:item.activeRecord?.modes?.values?.firstOrNull()
     val status=when{active!=null->"M${active.mode} · ${active.scaling?: "default"}x · FPS ${active.fps?: "Game/OEM"}";item.savedOverride!=null->"Saved · unverified";else->"Not configured"}
-    Card(Modifier.fillMaxWidth().clickable(onClick),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
+    Card(Modifier.fillMaxWidth().clickable { onClick() },shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
         Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
             val bitmap=remember(item.packageName){runCatching{item.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
             if(bitmap!=null) Image(bitmap,item.label,Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))) else Surface(Modifier.size(48.dp),shape=RoundedCornerShape(12.dp)){Icon(Icons.Rounded.Android,null,Modifier.padding(10.dp))}
