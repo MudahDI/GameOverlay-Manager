@@ -215,11 +215,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
                 banner.value = "$packageName · ${report.stage}: ${report.summaryNote}"
-                refreshAll()
             } catch (e: Exception) {
                 banner.value = e.message ?: "Apply failed"
             } finally {
                 loading.value = false
+                refreshAll()
             }
         }
     }
@@ -231,11 +231,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val success = bridge.reset(packageName)
                 prefs.remove(packageName)
                 banner.value = if (success) "Override dihapus" else "Reset command gagal"
-                refreshAll()
             } catch (e: Exception) {
                 banner.value = e.message ?: "Reset failed"
             } finally {
                 loading.value = false
+                refreshAll()
             }
         }
     }
@@ -250,11 +250,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     report == null || report.stage == GameManagerStage.INTERVENTION_APPLIED
                 }
                 banner.value = "Reapply selesai: $verified/${results.size} terverifikasi"
-                refreshAll()
             } catch (e: Exception) {
                 banner.value = e.message ?: "Reapply failed"
             } finally {
                 loading.value = false
+                refreshAll()
             }
         }
     }
