@@ -5,9 +5,9 @@ import com.mudah.gameoverlay.model.GameModeIntervention
 
 object GameDumpsysParser {
     private val recordRegex = Regex(
-        """(?ms)(?:Package\\s*:\\s*|^\\s*)([A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+)\\s*:? .*?Modes\\s*:\\s*\\{([^}]*)}"""
+        """(?ms)(?:Package\s*:\s*|^\s*)([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\s*:? .*?Modes\s*:\s*\{([^}]*)}"""
     )
-    private val modeRegex = Regex("""(\\d+)\\s*=\\s*\\[([^]]*)]""")
+    private val modeRegex = Regex("""(\d+)\s*=\s*\[([^]]*)]""")
 
     fun parseAllInterventions(dumpOutput: String): Map<String, GameInterventionRecord> {
         val records = linkedMapOf<String, GameInterventionRecord>()
@@ -28,7 +28,7 @@ object GameDumpsysParser {
             val mode = match.groupValues[1].toIntOrNull() ?: return@forEach
             val fields = match.groupValues[2]
             fun field(name: String): String? {
-                val raw = Regex("""(?:^|,)\\s*${Regex.escape(name)}\\s*:\\s*([^,]*)""")
+                val raw = Regex("(?:^|,)\\s*" + Regex.escape(name) + "\\s*:\\s*([^,]*)")
                     .find(fields)?.groupValues?.get(1)?.trim()
                 return raw?.takeIf { it.isNotEmpty() && it != "]" }
             }
