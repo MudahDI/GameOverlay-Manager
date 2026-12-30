@@ -34,8 +34,8 @@ private val gameModes = listOf(
     GameModeOption(3, "Battery")
 )
 
-private val scalePresets = listOf(1.00f, 0.90f, 0.85f, 0.80f, 0.75f, 0.70f, 0.65f, 0.60f, 0.50f, 0.40f, 0.30f)
-private val fpsOptions = listOf("disable", "30", "40", "45", "60", "90", "120")
+private val scalePresets = listOf(1.00f, 0.90f, 0.85f, 0.80f, 0.75f, 0.70f, 0.65f, 0.60f, 0.55f, 0.50f, 0.45f, 0.40f, 0.35f, 0.30f)
+private val fpsOptions = listOf("disable", "30", "45", "60", "90", "120")
 
 @Composable
 fun ShizukuStatusHeader(
@@ -186,7 +186,7 @@ fun OverlayConfigSheet(
     var angle by remember(item.packageName, item.savedOverride) {
         mutableStateOf(item.savedOverride?.useAngle == true && angleAvailable)
     }
-    var forceStop by remember(item.packageName) { mutableStateOf(false) }
+    var forceStop by remember(item.packageName) { mutableStateOf(true) }
 
     val scalePercent = (scale * 100).toInt()
     val scaleValue = String.format(java.util.Locale.US, "%.2f", scale)
@@ -216,15 +216,16 @@ fun OverlayConfigSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Render scale · $scalePercent%", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Relative to the game's native render resolution. 100% keeps the native scale.",
+                    "Android 13 GameManager downscale steps: 30–90%. 100% disables downscaling and keeps native resolution.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Slider(
-                    value = scale,
+                    value = scale.coerceIn(0.30f, 0.90f),
                     onValueChange = { scale = it },
-                    valueRange = 0.30f..1.00f,
-                    steps = 13
+                    valueRange = 0.30f..0.90f,
+                    steps = 11,
+                    enabled = scale < 0.995f
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(scalePresets) { preset ->
@@ -276,7 +277,7 @@ fun OverlayConfigSheet(
                 Column(Modifier.weight(1f)) {
                     Text("Force-stop after Apply")
                     Text(
-                        "Restart the game manually after applying if disabled.",
+                        "Downscale always force-stops the target so its render buffer can reload.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
