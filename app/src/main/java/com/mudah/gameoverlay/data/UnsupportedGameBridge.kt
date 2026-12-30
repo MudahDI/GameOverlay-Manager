@@ -103,7 +103,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
     }
 
     private fun validateFps(value: String): String {
-        require(value in setOf("30", "45", "60", "90", "120")) { "Unsupported FPS value" }
+        require(value in setOf("30", "40", "45", "60", "90", "120")) { "Unsupported FPS value" }
         return value
     }
 
