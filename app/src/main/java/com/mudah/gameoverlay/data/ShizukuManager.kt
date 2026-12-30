@@ -46,7 +46,7 @@ class ShizukuManager(private val context: Context) {
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            val api = service?.let(IShizukuShellService.Stub::asInterface)
+            val api = service?.let { IShizukuShellService.Stub.asInterface(it) }
             if (api == null) {
                 pendingConnection?.completeExceptionally(IllegalStateException("Shizuku UserService returned an empty Binder"))
             } else {
