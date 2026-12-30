@@ -16,6 +16,14 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
         return GameDumpsysParser.parseAllInterventions(result.stdout)
     }
 
+    suspend fun readDeviceConfigOverrides(
+        activeRecords: Map<String, GameInterventionRecord>
+    ): Map<String, com.mudah.gameoverlay.model.SavedGameOverride>? {
+        val result = shizuku.execute("device_config list game_overlay")
+        if (result.exitCode != 0) return null
+        return GameDumpsysParser.parseDeviceConfigOverrides(result.stdout, activeRecords)
+    }
+
     suspend fun apply(
         packageName: String,
         mode: Int,
@@ -68,7 +76,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
                 "Intervensi terdeteksi; FPS dikontrol game/OEM."
             stage == GameManagerStage.INTERVENTION_APPLIED -> "Parameter target terverifikasi di dumpsys game."
             stage == GameManagerStage.DETECTED_BY_GAMEMANAGER -> "Paket terdeteksi, tetapi parameter target belum cocok."
-            stage == GameManagerStage.COMMAND_ACCEPTED -> "Perintah diterima, tetapi record belum muncul di dumpsys game."
+            stage == GameManagerStage.COMMAND_ACCEPTED -> "Perintah diterima, tetapi record belum muncul di dumpsys game. Coba jalankan game target lalu Refresh; status belum terverifikasi."
             stage == GameManagerStage.OVERRIDE_SAVED_ONLY -> "Override tersimpan; GameManager belum mengonfirmasi intervensi."
             else -> "Perintah gagal atau hasil tidak dapat diverifikasi."
         }
