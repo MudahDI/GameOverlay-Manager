@@ -114,7 +114,10 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             packageName, mode, stage, forceSupported, record,
             fpsHonored = validatedFps == null || active?.fps == validatedFps,
             angleHonored = true,
-            summaryNote = note
+            summaryNote = note,
+            configApplied = applied,
+            // SurfaceFlinger buffer replacement cannot be inferred from shell output.
+            visualScalingConfirmed = false
         )
     }
 
