@@ -61,7 +61,7 @@ fun AppOverlayRow(item:InstalledAppItem,onClick:()->Unit){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(item.label,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(item.packageName,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AssistChip(onClick,label={Text(status,maxLines=1)});if(item.savedOverride?.forceSupported==true) AssistChip(onClick,label={Text("Forced",maxLines=1,softWrap=false)})}
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AssistChip(onClick,label={Text(status,maxLines=1)});if(item.savedOverride?.forceSupported==true) AssistChip(onClick,label={Text("Force requested",maxLines=1,softWrap=false)})}
             }
         }
     }
