@@ -164,14 +164,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (loading.value) return@launch
             loading.value = true
             try {
-                // Load local cache first, then reconcile it against system state below.
                 reloadSavedOverrides()
-                // Populate the list first. Shell binding/dumpsys must never gate first paint or sheet opening.
                 val initialApps = loadInstalledApps(emptyMap())
                 apps.value = initialApps
 
                 shizuku.refreshStatus()
-                // ANGLE is unavailable on the tested MyOS 13 ROM; keep the control disabled.
                 angle.value = false
 
                 if (shizuku.status.value == ShizukuStatus.READY) {
@@ -223,38 +220,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 val report = bridge.apply(
-                    packageName, mode,
-                    downscaleFactor.takeUnless { it == "disable" },
-                    fps.takeUnless { it == "disable" },
-                    useAngle && angle.value,
-                    true
+                    packageName = packageName,
+                    mode = mode,
+                    downscaleFactor = downscaleFactor.takeUnless { it == "disable" },
+                    fps = fps.takeUnless { it == "disable" },
+                    useAngle = useAngle && angle.value,
+                    forceSupported = true,
+                    forceStop = forceStop
                 )
+                val shellResult = report.executionResult
+                    ?: ShellResult("", "No shell execution result was returned", -1)
                 appendLog(
                     "Apply · $packageName",
-                    "target=$packageName mode=$mode",
-                    ShellResult(
-                        stdout = "${report.stage}: ${report.summaryNote}",
-                        stderr = "",
-                        exitCode = -1
-                    ),
+                    report.commandText,
+                    shellResult,
                     report.stage,
                     targetPackage = packageName
                 )
-                if (forceStop && report.stage != GameManagerStage.FAILED) {
-                    val result = shizuku.execute("cmd activity force-stop $packageName")
-                    appendLog("Force stop", "am force-stop $packageName", result, report.stage, packageName)
+
+                if (report.configApplied) {
+                    val override = SavedGameOverride(
+                        packageName = packageName,
+                        mode = mode,
+                        downscaleFactor = downscaleFactor.takeUnless {
+                            it == "disable" || it == "1.00" || it == "1"
+                        },
+                        fps = fps.takeUnless { it == "disable" },
+                        useAngle = false,
+                        forceSupported = report.wasForceSupported,
+                        updatedAtEpochMs = System.currentTimeMillis()
+                    )
+                    withContext(Dispatchers.IO) { prefs.save(override) }
+                    saved.value = saved.value + (packageName to override)
                 }
-                val override = SavedGameOverride(
-                    packageName, mode,
-                    downscaleFactor.takeUnless { it == "disable" },
-                    fps.takeUnless { it == "disable" },
-                    useAngle && angle.value,
-                    report.wasForceSupported,
-                    System.currentTimeMillis()
-                )
-                withContext(Dispatchers.IO) { prefs.save(override) }
-                saved.value = saved.value + (packageName to override)
-                banner.value = "$packageName · ${report.stage}: ${report.summaryNote}"
+                banner.value = "$packageName · " + report.stage + ": " + report.summaryNote
             } catch (e: Exception) {
                 banner.value = e.message ?: "Apply failed"
             } finally {
@@ -293,7 +292,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val verified = results.count { (_, report) ->
                     report == null || report.stage == GameManagerStage.INTERVENTION_APPLIED
                 }
-                banner.value = "Reapply selesai: $verified/${results.size} terverifikasi"
+                banner.value = "Reapply selesai: " + verified + "/" + results.size + " terverifikasi"
             } catch (e: Exception) {
                 banner.value = e.message ?: "Reapply failed"
             } finally {
