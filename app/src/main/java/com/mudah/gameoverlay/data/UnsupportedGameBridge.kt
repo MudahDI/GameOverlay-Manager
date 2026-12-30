@@ -152,12 +152,12 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             package_list="${"$"}(printf '%s\n' "${"$"}dump_output" | grep -Eo 'package [^ ]+|Name:[^ ]+' | sed 's/.* //;s/Name://')"
             if ! printf '%s\n' "${"$"}package_list" | grep -Fxq "${"$"}target"; then
                 echo '$TARGET_NOT_LISTED_MARKER'
-                echo "Target: $target"
+                echo "Target: ${"$"}target"
                 echo 'Packages extracted from dumpsys game:'
                 printf '%s\n' "${"$"}package_list"
                 exit 40
             fi
-            echo "Target found: $target"
+            echo "Target found: ${"$"}target"
 
             run_step() {
                 step_label="$1"
@@ -170,14 +170,14 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             }
 
             run_step 'Write mode entry' cmd device_config put game_overlay "${"$"}target" 'mode=$mode'
-            mode_write_rc=$LAST_RC
+            mode_write_rc=${"$"}LAST_RC
 
             set_rc=0
             fallback_rc=0
             has_intervention=1
             if [ -n '$interventionArgs' ]; then
                 run_step 'Set GameManager intervention' cmd game set --mode $mode $interventionArgs "${"$"}target"
-                set_rc=$LAST_RC
+                set_rc=${"$"}LAST_RC
 
                 config_after_set="$(cmd device_config get game_overlay "${"$"}target" 2>&1)"
                 printf '\n== DeviceConfig after cmd game set ==\n%s\n' "${"$"}config_after_set"
@@ -198,17 +198,17 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
 
                 if [ "${"$"}set_rc" -ne 0 ] || [ "${"$"}has_intervention" -eq 0 ]; then
                     run_step 'Legacy DeviceConfig fallback' cmd device_config put game_overlay "${"$"}target" '$legacyValues'
-                    fallback_rc=$LAST_RC
+                    fallback_rc=${"$"}LAST_RC
                 fi
             fi
 
             run_step 'Activate requested game mode' cmd game mode $modeName "${"$"}target"
-            mode_rc=$LAST_RC
+            mode_rc=${"$"}LAST_RC
 
             force_rc=0
             if [ '$forceStop' = 'true' ]; then
                 run_step 'Force-stop target package' cmd activity force-stop "${"$"}target"
-                force_rc=$LAST_RC
+                force_rc=${"$"}LAST_RC
             else
                 echo 'Force-stop skipped by user setting.'
             fi
