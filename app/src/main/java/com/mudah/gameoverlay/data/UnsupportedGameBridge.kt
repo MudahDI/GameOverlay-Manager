@@ -160,7 +160,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             echo "Target found: ${"$"}target"
 
             run_step() {
-                step_label="$1"
+                step_label="${"$"}1"
                 shift
                 printf '\n== %s ==\n' "${"$"}step_label"
                 "${"$"}@" 2>&1
@@ -214,7 +214,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             fi
 
             echo '\n== Apply sequence summary =='
-            echo "mode-write=$mode_write_rc set=$set_rc fallback=$fallback_rc mode=$mode_rc force-stop=$force_rc"
+            echo "mode-write=${"$"}mode_write_rc set=${"$"}set_rc fallback=${"$"}fallback_rc mode=${"$"}mode_rc force-stop=${"$"}force_rc"
             if [ "${"$"}mode_rc" -ne 0 ] || [ "${"$"}force_rc" -ne 0 ] ||
                { [ "${"$"}set_rc" -ne 0 ] && [ "${"$"}fallback_rc" -ne 0 ]; }; then
                 exit 41
