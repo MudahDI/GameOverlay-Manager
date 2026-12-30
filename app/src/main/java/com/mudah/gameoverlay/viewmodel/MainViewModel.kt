@@ -170,7 +170,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 apps.value = initialApps
 
                 shizuku.refreshStatus()
-                val pm = getApplication<Application>().packageManager
                 // ANGLE is unavailable on the tested MyOS 13 ROM; keep the control disabled.
                 angle.value = false
 
@@ -235,7 +234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ShellResult(
                         stdout = "${report.stage}: ${report.summaryNote}",
                         stderr = "",
-                        exitCode = if (report.stage == GameManagerStage.FAILED) 1 else 0
+                        exitCode = -1
                     ),
                     report.stage,
                     targetPackage = packageName
