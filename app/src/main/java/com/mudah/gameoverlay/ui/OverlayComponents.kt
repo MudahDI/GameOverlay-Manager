@@ -206,7 +206,13 @@ fun OverlayConfigSheet(
                 gameModes.forEach { option ->
                     FilterChip(
                         selected = mode == option.id,
-                        onClick = { mode = option.id },
+                        onClick = {
+                            mode = option.id
+                            if (option.id == 1) {
+                                scale = 1.00f
+                                fps = "disable"
+                            }
+                        },
                         label = { Text(option.label, maxLines = 1) }
                     )
                 }
@@ -225,13 +231,14 @@ fun OverlayConfigSheet(
                     onValueChange = { scale = it },
                     valueRange = 0.30f..0.90f,
                     steps = 11,
-                    enabled = scale < 0.995f
+                    enabled = mode in 2..3 && scale < 0.995f
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(scalePresets) { preset ->
                         FilterChip(
                             selected = kotlin.math.abs(scale - preset) < 0.006f,
                             onClick = { scale = preset },
+                            enabled = mode in 2..3 || preset >= 0.995f,
                             label = { Text("${(preset * 100).toInt()}%") }
                         )
                     }
@@ -251,6 +258,7 @@ fun OverlayConfigSheet(
                         FilterChip(
                             selected = fps == value,
                             onClick = { fps = value },
+                            enabled = mode in 2..3 || value == "disable",
                             label = { Text(if (value == "disable") "Default" else "$value FPS") }
                         )
                     }
