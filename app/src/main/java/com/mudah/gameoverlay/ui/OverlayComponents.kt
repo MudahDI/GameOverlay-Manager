@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import com.mudah.gameoverlay.model.*
 import com.mudah.gameoverlay.viewmodel.*
 
@@ -46,7 +45,7 @@ fun ShizukuStatusHeader(status:ShizukuStatus,angleAvailable:Boolean,isLoading:Bo
 fun FilterAndSearchBar(query:String,activeFilter:AppFilter,onQueryChange:(String)->Unit,onFilterChange:(AppFilter)->Unit){
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
         OutlinedTextField(query,onQueryChange,Modifier.fillMaxWidth(),singleLine=true,leadingIcon={Icon(Icons.Rounded.Search,null)},placeholder={Text("Search apps")},shape=RoundedCornerShape(28.dp))
-        LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)){items(AppFilter.entries){f->FilterChip(f==activeFilter,{onFilterChange(f)},label={Text(f.label)})}}
+        LazyRow(contentPadding=PaddingValues(end=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){items(AppFilter.entries){f->FilterChip(f==activeFilter,{onFilterChange(f)},label={Text(f.label,maxLines=1,softWrap=false)})}}
     }
 }
 
@@ -56,13 +55,13 @@ fun AppOverlayRow(item:InstalledAppItem,onClick:()->Unit){
     val status=when{active!=null->"M${active.mode} · ${active.scaling?: "default"}x · FPS ${active.fps?: "Game/OEM"}";item.savedOverride!=null->"Saved · unverified";else->"Not configured"}
     Card(Modifier.fillMaxWidth().clickable { onClick() },shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
         Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically){
-            val bitmap=remember(item.packageName){runCatching{item.icon?.toBitmap(96,96)?.asImageBitmap()}.getOrNull()}
+            val bitmap=remember(item.packageName,item.icon){item.icon?.asImageBitmap()}
             if(bitmap!=null) Image(bitmap,item.label,Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))) else Surface(Modifier.size(48.dp),shape=RoundedCornerShape(12.dp)){Icon(Icons.Rounded.Android,null,Modifier.padding(10.dp))}
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(item.label,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(item.packageName,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AssistChip(onClick,label={Text(status,maxLines=1)});if(item.savedOverride?.forceSupported==true) AssistChip(onClick,label={Text("Force-Supported")})}
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AssistChip(onClick,label={Text(status,maxLines=1)});if(item.savedOverride?.forceSupported==true) AssistChip(onClick,label={Text("Forced",maxLines=1,softWrap=false)})}
             }
         }
     }
