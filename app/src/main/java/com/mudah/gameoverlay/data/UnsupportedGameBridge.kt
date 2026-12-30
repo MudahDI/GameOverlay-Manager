@@ -43,14 +43,10 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             else -> "battery"
         }
 
-        val baseValues = buildList {
-            add("mode=$mode")
-            validatedFps?.let { add("fps=$it") }
-            add("useAngle=false")
-        }.joinToString(",")
-
+        // Match the command order proven on the target MyOS 13 device:
+        // write only the mode first, then apply downscale through GameManager.
         val initialConfig = shizuku.execute(
-            "cmd device_config put game_overlay $packageName '$baseValues'"
+            "cmd device_config put game_overlay $packageName 'mode=$mode'"
         )
         var applyResult = initialConfig
         var usedLegacyFallback = false
@@ -73,9 +69,17 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             } else {
                 applyResult = setResult
             }
+        } else if (validatedFps != null) {
+            applyResult = shizuku.execute(
+                "cmd device_config put game_overlay $packageName 'mode=$mode,fps=$validatedFps,useAngle=false'"
+            )
         }
 
         val modeResult = shizuku.execute("cmd game mode $modeName $packageName")
+        // Downscale needs the target app process restarted to pick up the new buffer size.
+        if (scale != null) {
+            shizuku.execute("cmd activity force-stop $packageName")
+        }
         val configResult = shizuku.execute("cmd device_config get game_overlay $packageName")
         val dumpResult = shizuku.execute("dumpsys game")
         val record = if (dumpResult.exitCode == 0) {
