@@ -5,7 +5,7 @@ import com.mudah.gameoverlay.model.GameModeIntervention
 
 object GameDumpsysParser {
     private val recordRegex = Regex(
-        """(?ms)(?:Package\s*:\s*|^\s*)([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\s*:? .*?Modes\s*:\s*\{([^}]*)}"""
+        """(?ms)(?:Package\s*:\s*|^\s*)([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\s*:? .*?Modes\s*:\s*\{([^}]*)\}"""
     )
     private val modeRegex = Regex("""(\d+)\s*=\s*\[([^]]*)]""")
 
