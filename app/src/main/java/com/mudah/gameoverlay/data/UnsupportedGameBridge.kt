@@ -148,13 +148,13 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             set +e
             target='$packageName'
             echo '== Target package check =='
-            dump_output="$(dumpsys game 2>&1)"
-            package_list="$(printf '%s\n' "$dump_output" | grep -Eo 'package [^ ]+|Name:[^ ]+' | sed 's/.* //;s/Name://')"
-            if ! printf '%s\n' "$package_list" | grep -Fxq "$target"; then
+            dump_output="${"$"}(dumpsys game 2>&1)"
+            package_list="${"$"}(printf '%s\n' "${"$"}dump_output" | grep -Eo 'package [^ ]+|Name:[^ ]+' | sed 's/.* //;s/Name://')"
+            if ! printf '%s\n' "${"$"}package_list" | grep -Fxq "${"$"}target"; then
                 echo '$TARGET_NOT_LISTED_MARKER'
                 echo "Target: $target"
                 echo 'Packages extracted from dumpsys game:'
-                printf '%s\n' "$package_list"
+                printf '%s\n' "${"$"}package_list"
                 exit 40
             fi
             echo "Target found: $target"
@@ -162,52 +162,52 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             run_step() {
                 step_label="$1"
                 shift
-                printf '\n== %s ==\n' "$step_label"
-                "$@" 2>&1
-                LAST_RC=$?
-                printf '[exit=%s]\n' "$LAST_RC"
+                printf '\n== %s ==\n' "${"$"}step_label"
+                "${"$"}@" 2>&1
+                LAST_RC=${"$"}?
+                printf '[exit=%s]\n' "${"$"}LAST_RC"
                 return 0
             }
 
-            run_step 'Write mode entry' cmd device_config put game_overlay "$target" 'mode=$mode'
+            run_step 'Write mode entry' cmd device_config put game_overlay "${"$"}target" 'mode=$mode'
             mode_write_rc=$LAST_RC
 
             set_rc=0
             fallback_rc=0
             has_intervention=1
             if [ -n '$interventionArgs' ]; then
-                run_step 'Set GameManager intervention' cmd game set --mode $mode $interventionArgs "$target"
+                run_step 'Set GameManager intervention' cmd game set --mode $mode $interventionArgs "${"$"}target"
                 set_rc=$LAST_RC
 
-                config_after_set="$(cmd device_config get game_overlay "$target" 2>&1)"
-                printf '\n== DeviceConfig after cmd game set ==\n%s\n' "$config_after_set"
+                config_after_set="$(cmd device_config get game_overlay "${"$"}target" 2>&1)"
+                printf '\n== DeviceConfig after cmd game set ==\n%s\n' "${"$"}config_after_set"
 
                 has_intervention=1
                 if [ -n '$scale' ]; then
-                    case "$config_after_set" in
+                    case "${"$"}config_after_set" in
                         *"downscaleFactor=$scale"*) ;;
                         *) has_intervention=0 ;;
                     esac
                 fi
                 if [ -n '$fps' ]; then
-                    case "$config_after_set" in
+                    case "${"$"}config_after_set" in
                         *"fps=$fps"*) ;;
                         *) has_intervention=0 ;;
                     esac
                 fi
 
-                if [ "$set_rc" -ne 0 ] || [ "$has_intervention" -eq 0 ]; then
-                    run_step 'Legacy DeviceConfig fallback' cmd device_config put game_overlay "$target" '$legacyValues'
+                if [ "${"$"}set_rc" -ne 0 ] || [ "${"$"}has_intervention" -eq 0 ]; then
+                    run_step 'Legacy DeviceConfig fallback' cmd device_config put game_overlay "${"$"}target" '$legacyValues'
                     fallback_rc=$LAST_RC
                 fi
             fi
 
-            run_step 'Activate requested game mode' cmd game mode $modeName "$target"
+            run_step 'Activate requested game mode' cmd game mode $modeName "${"$"}target"
             mode_rc=$LAST_RC
 
             force_rc=0
             if [ '$forceStop' = 'true' ]; then
-                run_step 'Force-stop target package' cmd activity force-stop "$target"
+                run_step 'Force-stop target package' cmd activity force-stop "${"$"}target"
                 force_rc=$LAST_RC
             else
                 echo 'Force-stop skipped by user setting.'
@@ -215,8 +215,8 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
 
             echo '\n== Apply sequence summary =='
             echo "mode-write=$mode_write_rc set=$set_rc fallback=$fallback_rc mode=$mode_rc force-stop=$force_rc"
-            if [ "$mode_rc" -ne 0 ] || [ "$force_rc" -ne 0 ] ||
-               { [ "$set_rc" -ne 0 ] && [ "$fallback_rc" -ne 0 ]; }; then
+            if [ "${"$"}mode_rc" -ne 0 ] || [ "${"$"}force_rc" -ne 0 ] ||
+               { [ "${"$"}set_rc" -ne 0 ] && [ "${"$"}fallback_rc" -ne 0 ]; }; then
                 exit 41
             fi
             exit 0
