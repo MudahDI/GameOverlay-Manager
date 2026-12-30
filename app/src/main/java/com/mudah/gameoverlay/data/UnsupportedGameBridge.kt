@@ -85,13 +85,16 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             (scale == null || active.scaling?.let { sameNumber(it, scale) } == true) &&
             (validatedFps == null || active.fps == validatedFps) &&
             !requestedAngle
-        val targetListed = !execution.stdout.contains(TARGET_NOT_LISTED_MARKER)
-        val applied = targetListed && (configConfirms || dumpConfirms)
+        val targetListed = execution.stdout.contains("Target found: $packageName") &&
+            !execution.stdout.contains(TARGET_NOT_LISTED_MARKER)
+        val sequenceCompleted = execution.exitCode == 0 &&
+            execution.stdout.contains(APPLY_SCRIPT_COMPLETE_MARKER)
+        val applied = targetListed && sequenceCompleted && (configConfirms || dumpConfirms)
 
         val stage = when {
             !targetListed -> GameManagerStage.FAILED
             applied -> GameManagerStage.INTERVENTION_APPLIED
-            execution.exitCode == 0 -> GameManagerStage.COMMAND_ACCEPTED
+            targetListed && sequenceCompleted -> GameManagerStage.COMMAND_ACCEPTED
             configPresent && configText.contains("mode=$mode") -> GameManagerStage.OVERRIDE_SAVED_ONLY
             else -> GameManagerStage.FAILED
         }
@@ -215,10 +218,12 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
 
             echo '\n== Apply sequence summary =='
             echo "mode-write=${"$"}mode_write_rc set=${"$"}set_rc fallback=${"$"}fallback_rc mode=${"$"}mode_rc force-stop=${"$"}force_rc"
-            if [ "${"$"}mode_rc" -ne 0 ] || [ "${"$"}force_rc" -ne 0 ] ||
+            if [ "${"$"}mode_write_rc" -ne 0 ] || [ "${"$"}mode_rc" -ne 0 ] ||
+               [ "${"$"}force_rc" -ne 0 ] ||
                { [ "${"$"}set_rc" -ne 0 ] && [ "${"$"}fallback_rc" -ne 0 ]; }; then
                 exit 41
             fi
+            echo '$APPLY_SCRIPT_COMPLETE_MARKER'
             exit 0
         """.trimIndent()
     }
@@ -272,6 +277,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
 
     companion object {
         private const val TARGET_NOT_LISTED_MARKER = "TARGET_NOT_IN_DUMPSYS_GAME"
+        private const val APPLY_SCRIPT_COMPLETE_MARKER = "APPLY_SCRIPT_COMPLETE"
         private val PACKAGE_REGEX = Regex("""[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+""")
     }
 }
