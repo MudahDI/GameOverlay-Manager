@@ -51,7 +51,7 @@ class OverridePreferencesRepository(private val context: Context) {
             val alreadyApplied = active != null && scaleMatches && fpsMatches && angleMatches
             item to if (alreadyApplied) null else bridge.apply(
                 item.packageName, item.mode, item.downscaleFactor, item.fps,
-                item.useAngle, item.forceSupported
+                item.useAngle, item.forceSupported, forceStop = true
             )
         }
     }
