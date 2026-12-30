@@ -37,7 +37,8 @@ data class ConsoleLogEntry(
     val exitCode: Int,
     val stdout: String,
     val stderr: String,
-    val stage: GameManagerStage? = null
+    val stage: GameManagerStage? = null,
+    val targetPackage: String? = null
 )
 
 data class MainUiState(
@@ -170,18 +171,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
                 shizuku.refreshStatus()
                 val pm = getApplication<Application>().packageManager
-                angle.value = withContext(Dispatchers.IO) {
-                    runCatching {
-                        @Suppress("DEPRECATION")
-                        pm.getInstalledPackages(0).any { it.packageName.contains("angle", ignoreCase = true) }
-                    }.getOrDefault(false)
-                }
+                // ANGLE is unavailable on the tested MyOS 13 ROM; keep the control disabled.
+                angle.value = false
 
                 if (shizuku.status.value == ShizukuStatus.READY) {
                     val result = shizuku.execute("dumpsys game")
-                    appendLog("Refresh", "dumpsys game", result)
                     if (result.exitCode == 0) {
                         val records = GameDumpsysParser.parseAllInterventions(result.stdout)
+                        val systemOverrides = bridge.readDeviceConfigOverrides(records)
+                        if (systemOverrides != null) {
+                            val activeOverrides = records.mapNotNull { (packageName, record) ->
+                                val mode = record.modes.keys.maxOrNull() ?: return@mapNotNull null
+                                val active = record.modes[mode] ?: return@mapNotNull null
+                                packageName to SavedGameOverride(
+                                    packageName = packageName,
+                                    mode = mode,
+                                    downscaleFactor = active.scaling,
+                                    fps = active.fps?.takeIf { it.isNotBlank() },
+                                    useAngle = active.useAngle == true,
+                                    forceSupported = true,
+                                    updatedAtEpochMs = System.currentTimeMillis()
+                                )
+                            }.toMap()
+                            val restored = activeOverrides + systemOverrides
+                            val localNonSystem = saved.value.filterValues { !it.forceSupported }
+                            saved.value = localNonSystem + restored
+                            withContext(Dispatchers.IO) {
+                                restored.values.forEach { prefs.save(it) }
+                            }
+                        }
                         apps.value = loadInstalledApps(records)
                     }
                 }
@@ -219,11 +237,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         stderr = "",
                         exitCode = if (report.stage == GameManagerStage.FAILED) 1 else 0
                     ),
-                    report.stage
+                    report.stage,
+                    targetPackage = packageName
                 )
                 if (forceStop && report.stage != GameManagerStage.FAILED) {
                     val result = shizuku.execute("am force-stop $packageName")
-                    appendLog("Force stop", "am force-stop $packageName", result, report.stage)
+                    appendLog("Force stop", "am force-stop $packageName", result, report.stage, packageName)
                 }
                 val override = SavedGameOverride(
                     packageName, mode,
@@ -280,8 +299,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun appendLog(title: String, command: String, result: ShellResult, stage: GameManagerStage? = null) {
-        logs.value = (listOf(ConsoleLogEntry(title, command, result.exitCode, result.stdout, result.stderr, stage)) + logs.value).take(40)
+    private fun appendLog(
+        title: String,
+        command: String,
+        result: ShellResult,
+        stage: GameManagerStage? = null,
+        targetPackage: String? = null
+    ) {
+        logs.value = (
+            listOf(ConsoleLogEntry(title, command, result.exitCode, result.stdout, result.stderr, stage, targetPackage)) +
+                logs.value
+            ).take(40)
     }
 
     override fun onCleared() {
