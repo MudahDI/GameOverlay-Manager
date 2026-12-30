@@ -39,7 +39,9 @@ data class OverlayApplyReport(
     val activeRecord: GameInterventionRecord?,
     val fpsHonored: Boolean,
     val angleHonored: Boolean,
-    val summaryNote: String
+    val summaryNote: String,
+    val configApplied: Boolean = false,
+    val visualScalingConfirmed: Boolean = false
 )
 
 data class ShellResult(
