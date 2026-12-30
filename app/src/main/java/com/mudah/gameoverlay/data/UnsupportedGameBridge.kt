@@ -86,7 +86,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
     }
 
     private fun validateScale(value: String): String {
-        require(value.matches(Regex("""(?:0\.[3-9]|0\.\d|1(?:\.0+)?)"""))) {
+        require(value.matches(Regex("""(?:0\.[3-9]\d*|1(?:\.0+)?)"""))) {
             "downscaleFactor must be a decimal between 0.3 and 1.0"
         }
         val number = value.toDouble()
