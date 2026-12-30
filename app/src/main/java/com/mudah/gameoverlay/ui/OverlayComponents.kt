@@ -3,6 +3,8 @@ package com.mudah.gameoverlay.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +63,7 @@ fun AppOverlayRow(item:InstalledAppItem,onClick:()->Unit){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(item.label,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(item.packageName,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AssistChip(onClick,label={Text(status,maxLines=1)});if(item.savedOverride?.forceSupported==true) AssistChip(onClick,label={Text("Force requested",maxLines=1,softWrap=false)})}
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AssistChip(onClick,label={Text(status,maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)});if(item.savedOverride?.forceSupported==true) AssistChip(onClick,label={Text("Force req.",maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis)})}
             }
         }
     }
@@ -96,13 +98,20 @@ fun OverlayConfigSheet(item:InstalledAppItem,angleAvailable:Boolean,onDismiss:()
 
 @Composable
 fun ConsoleLogSection(logs:List<ConsoleLogEntry>){
-    val latest=logs.firstOrNull()?:return
+    val latest=logs.firstOrNull { it.targetPackage != null } ?: logs.firstOrNull() ?: return
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)){
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text("Console · exit ${latest.exitCode}",fontWeight=FontWeight.SemiBold)
+        Column(
+            Modifier.fillMaxWidth().heightIn(max=280.dp).verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement=Arrangement.spacedBy(4.dp)
+        ){
+            Text(
+                "Console · ${latest.targetPackage ?: "system"} · exit ${latest.exitCode}",
+                fontWeight=FontWeight.SemiBold
+            )
             Text(latest.command,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
-            if(latest.stdout.isNotBlank()) Text(latest.stdout,style=MaterialTheme.typography.bodySmall,maxLines=4)
-            if(latest.stderr.isNotBlank()) Text(latest.stderr,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall,maxLines=3)
+            if(latest.stage != null) Text("Status: ${latest.stage}",fontWeight=FontWeight.Medium)
+            if(latest.stdout.isNotBlank()) Text(latest.stdout,style=MaterialTheme.typography.bodySmall)
+            if(latest.stderr.isNotBlank()) Text(latest.stderr,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         }
     }
 }
