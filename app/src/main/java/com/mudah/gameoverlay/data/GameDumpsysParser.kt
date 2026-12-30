@@ -56,7 +56,7 @@ object GameDumpsysParser {
             result[packageName] = SavedGameOverride(
                 packageName = packageName,
                 mode = mode,
-                downscaleFactor = scale?.takeIf { it.isNotBlank() },
+                downscaleFactor = scale?.takeIf { it.isNotBlank() }?.let(::normalizeScaling),
                 fps = fps,
                 useAngle = useAngle,
                 forceSupported = true,
@@ -64,6 +64,13 @@ object GameDumpsysParser {
             )
         }
         return result
+    }
+
+    private fun normalizeScaling(value: String): String {
+        val number = value.trim().toDoubleOrNull() ?: return value.trim()
+        return java.math.BigDecimal.valueOf(number)
+            .setScale(2, java.math.RoundingMode.HALF_UP)
+            .toPlainString()
     }
 
     private fun parseModes(block: String): Map<Int, GameModeIntervention> {
@@ -78,7 +85,7 @@ object GameDumpsysParser {
             }
             result[mode] = GameModeIntervention(
                 mode = mode,
-                scaling = field("Scaling"),
+                scaling = field("Scaling")?.let(::normalizeScaling),
                 useAngle = field("Use Angle")?.toBooleanStrictOrNull(),
                 fps = field("Fps")?.takeIf { it.isNotBlank() },
                 loadingBoostDuration = field("Loading Boost Duration")?.toIntOrNull()
