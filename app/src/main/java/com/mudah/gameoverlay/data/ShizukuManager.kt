@@ -1,6 +1,7 @@
 package com.mudah.gameoverlay.data
 
 import android.content.ComponentName
+import android.content.ServiceConnection
 import android.content.Context
 import android.os.IBinder
 import android.os.RemoteException
@@ -40,15 +41,15 @@ class ShizukuManager(private val context: Context) {
         if (requestCode == REQUEST_CODE) refreshStatus()
     }
 
-    private val connection = object : Shizuku.UserServiceConnection() {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             val service = IShizukuShellService.Stub.asInterface(binder)
             shellService = service
             bindDeferred?.complete(service)
             refreshStatus()
         }
 
-        override fun onServiceDisconnected(name: ComponentName?) {
+        override fun onServiceDisconnected(name: ComponentName) {
             shellService = null
             bindDeferred?.cancel()
             bindDeferred = null
