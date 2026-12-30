@@ -105,7 +105,7 @@ fun ConsoleLogSection(logs:List<ConsoleLogEntry>){
             verticalArrangement=Arrangement.spacedBy(4.dp)
         ){
             Text(
-                "Console · ${latest.targetPackage ?: "system"} · exit ${latest.exitCode}",
+                "Console · ${latest.targetPackage ?: "system"}" + if (latest.exitCode >= 0) " · exit ${latest.exitCode}" else "",
                 fontWeight=FontWeight.SemiBold
             )
             Text(latest.command,fontFamily=FontFamily.Monospace,style=MaterialTheme.typography.bodySmall)
