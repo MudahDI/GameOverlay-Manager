@@ -1,60 +1,32 @@
 package com.mudah.gameoverlay.data
 
-import android.content.ComponentName
-import android.content.ServiceConnection
 import android.content.Context
-import android.os.IBinder
-import android.os.RemoteException
-import com.mudah.gameoverlay.IShizukuShellService
-import com.mudah.gameoverlay.ShellUserService
+import android.content.pm.PackageManager
 import com.mudah.gameoverlay.model.ShizukuStatus
 import com.mudah.gameoverlay.model.ShellResult
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import rikka.shizuku.Shizuku
+import java.util.concurrent.TimeUnit
 
 class ShizukuManager(private val context: Context) {
     companion object { private const val REQUEST_CODE = 4107 }
 
     private val _status = MutableStateFlow(ShizukuStatus.NOT_RUNNING)
     val status: StateFlow<ShizukuStatus> = _status.asStateFlow()
-    private val bindMutex = Mutex()
-    @Volatile private var shellService: IShizukuShellService? = null
-    @Volatile private var bindDeferred: CompletableDeferred<IShizukuShellService>? = null
+    private val executionMutex = Mutex()
 
     private val binderReceived = Shizuku.OnBinderReceivedListener { refreshStatus() }
-    private val binderDead = Shizuku.OnBinderDeadListener {
-        shellService = null
-        bindDeferred?.cancel()
-        bindDeferred = null
-        refreshStatus()
-    }
+    private val binderDead = Shizuku.OnBinderDeadListener { refreshStatus() }
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, _ ->
         if (requestCode == REQUEST_CODE) refreshStatus()
-    }
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            val service = IShizukuShellService.Stub.asInterface(binder)
-            shellService = service
-            bindDeferred?.complete(service)
-            refreshStatus()
-        }
-
-        override fun onServiceDisconnected(name: ComponentName) {
-            shellService = null
-            bindDeferred?.cancel()
-            bindDeferred = null
-            refreshStatus()
-        }
     }
 
     fun start() {
@@ -68,17 +40,14 @@ class ShizukuManager(private val context: Context) {
         Shizuku.removeBinderReceivedListener(binderReceived)
         Shizuku.removeBinderDeadListener(binderDead)
         Shizuku.removeRequestPermissionResultListener(permissionListener)
-        shellService = null
-        bindDeferred?.cancel()
-        bindDeferred = null
-        runCatching { Shizuku.unbindUserService(userServiceArgs, connection, true) }
     }
 
     fun refreshStatus() {
         _status.value = when {
             !runCatching { Shizuku.pingBinder() }.getOrDefault(false) -> ShizukuStatus.NOT_RUNNING
-            runCatching { Shizuku.checkSelfPermission() == android.content.pm.PackageManager.PERMISSION_GRANTED }
-                .getOrDefault(false) -> ShizukuStatus.READY
+            runCatching {
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            }.getOrDefault(false) -> ShizukuStatus.READY
             else -> ShizukuStatus.PERMISSION_DENIED
         }
     }
@@ -90,41 +59,52 @@ class ShizukuManager(private val context: Context) {
         refreshStatus()
     }
 
-    private val userServiceArgs by lazy {
-        Shizuku.UserServiceArgs(ComponentName(context, ShellUserService::class.java))
-            .processNameSuffix("shell")
-            .debuggable(com.mudah.gameoverlay.BuildConfig.DEBUG)
-            .version(1)
-    }
-
-    private suspend fun ensureServiceBound(): IShizukuShellService = bindMutex.withLock {
-        shellService?.let { return@withLock it }
-        check(status.value == ShizukuStatus.READY) { "Shizuku permission is not ready" }
-        val deferred = CompletableDeferred<IShizukuShellService>()
-        bindDeferred = deferred
-        try {
-            Shizuku.bindUserService(userServiceArgs, connection)
-            withTimeout(5_000L) { deferred.await() }
-        } catch (e: TimeoutCancellationException) {
-            runCatching { Shizuku.unbindUserService(userServiceArgs, connection, true) }
-            throw IllegalStateException("Shizuku UserService binding timed out", e)
-        } finally {
-            if (bindDeferred === deferred) bindDeferred = null
-        }
-    }
-
-    suspend fun execute(command: String): ShellResult = withContext(Dispatchers.IO) {
-        require(command.isNotBlank()) { "Command cannot be blank" }
-        try {
-            val result = ensureServiceBound().exec(command)
-            ShellResult(result.getOrNull(0).orEmpty(), result.getOrNull(1).orEmpty(),
-                result.getOrNull(2)?.toIntOrNull() ?: -1)
-        } catch (e: RemoteException) {
-            shellService = null
+    suspend fun execute(command: String): ShellResult = executionMutex.withLock {
+        withContext(Dispatchers.IO) {
+            require(command.isNotBlank()) { "Command cannot be blank" }
             refreshStatus()
-            ShellResult("", e.message.orEmpty(), -1)
-        } catch (e: Exception) {
-            ShellResult("", e.message.orEmpty(), -1)
+            if (status.value != ShizukuStatus.READY) {
+                return@withContext ShellResult("", "Shizuku permission is not ready", -1)
+            }
+
+            try {
+                val process = Shizuku.newProcess(
+                    arrayOf("/system/bin/sh", "-c", command),
+                    null,
+                    null
+                )
+
+                coroutineScope {
+                    val stdoutTask = async(Dispatchers.IO) {
+                        process.inputStream.bufferedReader().use { it.readText() }
+                    }
+                    val stderrTask = async(Dispatchers.IO) {
+                        process.errorStream.bufferedReader().use { it.readText() }
+                    }
+
+                    val finished = process.waitFor(30, TimeUnit.SECONDS)
+                    if (!finished) {
+                        process.destroyForcibly()
+                        return@coroutineScope ShellResult(
+                            stdoutTask.await(),
+                            stderrTask.await().ifBlank { "Command timed out after 30 seconds" },
+                            124
+                        )
+                    }
+
+                    ShellResult(
+                        stdoutTask.await(),
+                        stderrTask.await(),
+                        process.exitValue()
+                    )
+                }
+            } catch (e: SecurityException) {
+                refreshStatus()
+                ShellResult("", e.message ?: "Shizuku permission denied", -1)
+            } catch (e: Exception) {
+                refreshStatus()
+                ShellResult("", e.message ?: e.javaClass.simpleName, -1)
+            }
         }
     }
 }
