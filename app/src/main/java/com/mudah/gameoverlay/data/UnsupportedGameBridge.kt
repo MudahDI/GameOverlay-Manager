@@ -3,7 +3,9 @@ package com.mudah.gameoverlay.data
 import com.mudah.gameoverlay.model.GameInterventionRecord
 import com.mudah.gameoverlay.model.GameManagerStage
 import com.mudah.gameoverlay.model.OverlayApplyReport
+import com.mudah.gameoverlay.model.SavedGameOverride
 import kotlinx.coroutines.delay
+import java.math.BigDecimal
 import java.util.Locale
 
 class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
@@ -17,7 +19,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
 
     suspend fun readDeviceConfigOverrides(
         activeRecords: Map<String, GameInterventionRecord>
-    ): Map<String, com.mudah.gameoverlay.model.SavedGameOverride>? {
+    ): Map<String, SavedGameOverride>? {
         val result = shizuku.execute("cmd device_config list game_overlay")
         if (result.exitCode != 0) return null
         return GameDumpsysParser.parseDeviceConfigOverrides(result.stdout, activeRecords)
@@ -29,13 +31,21 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
         downscaleFactor: String?,
         fps: String?,
         useAngle: Boolean,
-        forceSupported: Boolean
+        forceSupported: Boolean,
+        forceStop: Boolean
     ): OverlayApplyReport {
         require(PACKAGE_REGEX.matches(packageName)) { "Invalid package name" }
         require(mode in 1..3) { "Mode must be 1, 2, or 3" }
-        val scale = downscaleFactor?.let(::validateScale)
+
+        val requestedScale = downscaleFactor?.let(::validateScale)
+        // 1.0 means native resolution, not an Android downscale intervention.
+        val scale = requestedScale?.takeUnless { it == "1" }
         val validatedFps = fps?.let(::validateFps)
-        // This MyOS 13 build reports ANGLE unavailable. Never enable it.
+        require((scale == null && validatedFps == null) || mode in 2..3) {
+            "Android 13 GameManager accepts downscale/FPS overrides only for Performance or Battery mode."
+        }
+
+        // MyOS 13 on the target device reports ANGLE unavailable. Never enable it.
         val requestedAngle = false
         val modeName = when (mode) {
             1 -> "standard"
@@ -43,44 +53,17 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
             else -> "battery"
         }
 
-        // Match the command order proven on the target MyOS 13 device:
-        // write only the mode first, then apply downscale through GameManager.
-        val initialConfig = shizuku.execute(
-            "cmd device_config put game_overlay $packageName 'mode=$mode'"
+        val script = buildApplyScript(
+            packageName = packageName,
+            mode = mode,
+            modeName = modeName,
+            scale = scale,
+            fps = validatedFps,
+            forceStop = forceStop || scale != null
         )
-        var applyResult = initialConfig
-        var usedLegacyFallback = false
+        val execution = shizuku.execute(script)
 
-        if (scale != null) {
-            val setResult = shizuku.execute(
-                "cmd game set --mode $mode --downscale $scale $packageName"
-            )
-            if (setResult.exitCode != 0) {
-                usedLegacyFallback = true
-                val legacyValues = buildList {
-                    add("mode=$mode")
-                    add("downscaleFactor=$scale")
-                    validatedFps?.let { add("fps=$it") }
-                    add("useAngle=false")
-                }.joinToString(",")
-                applyResult = shizuku.execute(
-                    "cmd device_config put game_overlay $packageName '$legacyValues'"
-                )
-            } else {
-                applyResult = setResult
-            }
-        } else if (validatedFps != null) {
-            applyResult = shizuku.execute(
-                "cmd device_config put game_overlay $packageName 'mode=$mode,fps=$validatedFps,useAngle=false'"
-            )
-        }
-
-        val modeResult = shizuku.execute("cmd game mode $modeName $packageName")
-        // Downscale needs the target app process restarted to pick up the new buffer size.
-        if (scale != null) {
-            shizuku.execute("cmd activity force-stop $packageName")
-        }
-        val configResult = shizuku.execute("cmd device_config get game_overlay $packageName")
+        val configResult = shizuku.execute("cmd device_config get game_overlay \"$packageName\"")
         val dumpResult = shizuku.execute("dumpsys game")
         val record = if (dumpResult.exitCode == 0) {
             GameDumpsysParser.parsePackage(dumpResult.stdout, packageName)
@@ -90,39 +73,154 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
         val configPresent = configResult.exitCode == 0 &&
             configText.isNotBlank() && !configText.equals("null", ignoreCase = true)
         val active = record?.modes?.get(mode)
-        val scaleMatches = scale == null || active?.scaling?.let { sameNumber(it, scale) } == true
-        val fpsMatches = validatedFps == null || active?.fps == validatedFps
-        val dumpConfirms = active != null && scaleMatches && fpsMatches && !requestedAngle
-        val configConfirms = configPresent && configText.contains("mode=$mode") &&
-            (scale == null || configText.contains("downscaleFactor=$scale") ||
-                (active?.scaling?.let { sameNumber(it, scale) } == true))
-        val applied = dumpConfirms || configConfirms
+        val scaleMatches = scale == null ||
+            active?.scaling?.let { sameNumber(it, scale) } == true ||
+            configText.contains("downscaleFactor=$scale")
+        val fpsMatches = validatedFps == null ||
+            active?.fps == validatedFps ||
+            configText.contains("fps=$validatedFps")
+        val modeMatches = configText.contains("mode=$mode") || active != null
+        val configConfirms = configPresent && modeMatches && scaleMatches && fpsMatches
+        val dumpConfirms = active != null &&
+            (scale == null || active.scaling?.let { sameNumber(it, scale) } == true) &&
+            (validatedFps == null || active.fps == validatedFps) &&
+            !requestedAngle
+        val targetListed = !execution.stdout.contains(TARGET_NOT_LISTED_MARKER)
+        val applied = targetListed && (configConfirms || dumpConfirms)
 
         val stage = when {
+            !targetListed -> GameManagerStage.FAILED
             applied -> GameManagerStage.INTERVENTION_APPLIED
-            applyResult.exitCode == 0 || modeResult.exitCode == 0 -> GameManagerStage.COMMAND_ACCEPTED
-            initialConfig.exitCode == 0 -> GameManagerStage.OVERRIDE_SAVED_ONLY
+            execution.exitCode == 0 -> GameManagerStage.COMMAND_ACCEPTED
+            configPresent && configText.contains("mode=$mode") -> GameManagerStage.OVERRIDE_SAVED_ONLY
             else -> GameManagerStage.FAILED
         }
         val note = when {
-            stage == GameManagerStage.INTERVENTION_APPLIED ->
-                "Config Applied. Visual Scaling Unconfirmed: restart the game and check the rendered image; SurfaceFlinger may retain an old buffer."
+            !targetListed ->
+                "Target package is absent from the package list extracted from dumpsys game. No overlay command was applied."
+            applied ->
+                "GameManager configuration confirmed. Visual scaling itself cannot be proven from shell output; reopen the game to check the rendered resolution."
             stage == GameManagerStage.COMMAND_ACCEPTED ->
-                "Command accepted, but package configuration is not confirmed. Check again after launching the target game."
+                "The command sequence finished, but the requested downscale/FPS values were not found in device_config or dumpsys game."
             stage == GameManagerStage.OVERRIDE_SAVED_ONLY ->
-                "Device config was written, but GameManager has not confirmed the override."
-            else -> "Apply failed. Check command output and Shizuku permission."
-        } + if (usedLegacyFallback) " Legacy device_config fallback used." else ""
+                "The mode entry exists, but the requested intervention values are not confirmed."
+            else ->
+                "Apply failed. See the raw command output in Console, including each command's exit code."
+        }
 
         return OverlayApplyReport(
-            packageName, mode, stage, forceSupported, record,
-            fpsHonored = validatedFps == null || active?.fps == validatedFps,
-            angleHonored = true,
+            packageName = packageName,
+            targetMode = mode,
+            stage = stage,
+            wasForceSupported = forceSupported,
+            activeRecord = record,
+            fpsHonored = validatedFps == null || active?.fps == validatedFps ||
+                configText.contains("fps=$validatedFps"),
+            angleHonored = !requestedAngle,
             summaryNote = note,
             configApplied = applied,
-            // SurfaceFlinger buffer replacement cannot be inferred from shell output.
-            visualScalingConfirmed = false
+            visualScalingConfirmed = false,
+            commandText = script,
+            executionResult = execution
         )
+    }
+
+    private fun buildApplyScript(
+        packageName: String,
+        mode: Int,
+        modeName: String,
+        scale: String?,
+        fps: String?,
+        forceStop: Boolean
+    ): String {
+        val interventionArgs = buildList {
+            scale?.let { add("--downscale '$it'") }
+            fps?.let { add("--fps '$it'") }
+        }.joinToString(" ")
+        val legacyValues = buildList {
+            add("mode=$mode")
+            scale?.let { add("downscaleFactor=$it") }
+            fps?.let { add("fps=$it") }
+            add("useAngle=false")
+        }.joinToString(",")
+
+        return """
+            set +e
+            target='$packageName'
+            echo '== Target package check =='
+            dump_output="$(dumpsys game 2>&1)"
+            package_list="$(printf '%s\n' "$dump_output" | grep -Eo 'package [^ ]+|Name:[^ ]+' | sed 's/.* //;s/Name://')"
+            if ! printf '%s\n' "$package_list" | grep -Fxq "$target"; then
+                echo '$TARGET_NOT_LISTED_MARKER'
+                echo "Target: $target"
+                echo 'Packages extracted from dumpsys game:'
+                printf '%s\n' "$package_list"
+                exit 40
+            fi
+            echo "Target found: $target"
+
+            run_step() {
+                step_label="$1"
+                shift
+                printf '\n== %s ==\n' "$step_label"
+                "$@" 2>&1
+                LAST_RC=$?
+                printf '[exit=%s]\n' "$LAST_RC"
+                return 0
+            }
+
+            run_step 'Write mode entry' cmd device_config put game_overlay "$target" 'mode=$mode'
+            mode_write_rc=$LAST_RC
+
+            set_rc=0
+            fallback_rc=0
+            has_intervention=1
+            if [ -n '$interventionArgs' ]; then
+                run_step 'Set GameManager intervention' cmd game set --mode $mode $interventionArgs "$target"
+                set_rc=$LAST_RC
+
+                config_after_set="$(cmd device_config get game_overlay "$target" 2>&1)"
+                printf '\n== DeviceConfig after cmd game set ==\n%s\n' "$config_after_set"
+
+                has_intervention=1
+                if [ -n '$scale' ]; then
+                    case "$config_after_set" in
+                        *"downscaleFactor=$scale"*) ;;
+                        *) has_intervention=0 ;;
+                    esac
+                fi
+                if [ -n '$fps' ]; then
+                    case "$config_after_set" in
+                        *"fps=$fps"*) ;;
+                        *) has_intervention=0 ;;
+                    esac
+                fi
+
+                if [ "$set_rc" -ne 0 ] || [ "$has_intervention" -eq 0 ]; then
+                    run_step 'Legacy DeviceConfig fallback' cmd device_config put game_overlay "$target" '$legacyValues'
+                    fallback_rc=$LAST_RC
+                fi
+            fi
+
+            run_step 'Activate requested game mode' cmd game mode $modeName "$target"
+            mode_rc=$LAST_RC
+
+            force_rc=0
+            if [ '$forceStop' = 'true' ]; then
+                run_step 'Force-stop target package' cmd activity force-stop "$target"
+                force_rc=$LAST_RC
+            else
+                echo 'Force-stop skipped by user setting.'
+            fi
+
+            echo '\n== Apply sequence summary =='
+            echo "mode-write=$mode_write_rc set=$set_rc fallback=$fallback_rc mode=$mode_rc force-stop=$force_rc"
+            if [ "$mode_rc" -ne 0 ] || [ "$force_rc" -ne 0 ] ||
+               { [ "$set_rc" -ne 0 ] && [ "$fallback_rc" -ne 0 ]; }; then
+                exit 41
+            fi
+            exit 0
+        """.trimIndent()
     }
 
     suspend fun reset(packageName: String): Boolean {
@@ -148,11 +246,21 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
         val number = value.toDoubleOrNull()
             ?: throw IllegalArgumentException("downscaleFactor must be numeric")
         require(number in 0.3..1.0) { "downscaleFactor must be between 0.30 and 1.00" }
-        return String.format(Locale.US, "%.2f", number)
+        val canonical = BigDecimal.valueOf(number).stripTrailingZeros().toPlainString()
+        val supported = setOf(
+            "0.3", "0.35", "0.4", "0.45", "0.5", "0.55", "0.6",
+            "0.65", "0.7", "0.75", "0.8", "0.85", "0.9", "1"
+        )
+        require(canonical in supported) {
+            "Unsupported downscale factor. Android 13 GameManager supports 0.30–0.90 in 0.05 steps, or 1.00 (native)."
+        }
+        return canonical
     }
 
     private fun validateFps(value: String): String {
-        require(value in setOf("30", "40", "45", "60", "90", "120")) { "Unsupported FPS value" }
+        require(value in setOf("30", "45", "60", "90", "120")) {
+            "Unsupported FPS value for Android 13 GameManager"
+        }
         return value
     }
 
@@ -163,6 +271,7 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
     }
 
     companion object {
+        private const val TARGET_NOT_LISTED_MARKER = "TARGET_NOT_IN_DUMPSYS_GAME"
         private val PACKAGE_REGEX = Regex("""[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+""")
     }
 }
