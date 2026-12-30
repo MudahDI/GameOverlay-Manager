@@ -19,11 +19,6 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".ShellUserService"
-            android:exported="true"
-            android:process=":shizuku" />
-
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
