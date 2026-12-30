@@ -211,6 +211,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     useAngle && angle.value,
                     true
                 )
+                appendLog(
+                    "Apply · $packageName",
+                    "target=$packageName mode=$mode",
+                    ShellResult(
+                        stdout = "${report.stage}: ${report.summaryNote}",
+                        stderr = "",
+                        exitCode = if (report.stage == GameManagerStage.FAILED) 1 else 0
+                    ),
+                    report.stage
+                )
                 if (forceStop && report.stage != GameManagerStage.FAILED) {
                     val result = shizuku.execute("am force-stop $packageName")
                     appendLog("Force stop", "am force-stop $packageName", result, report.stage)
