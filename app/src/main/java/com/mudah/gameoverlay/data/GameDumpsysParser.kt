@@ -2,12 +2,16 @@ package com.mudah.gameoverlay.data
 
 import com.mudah.gameoverlay.model.GameInterventionRecord
 import com.mudah.gameoverlay.model.GameModeIntervention
+import com.mudah.gameoverlay.model.SavedGameOverride
 
 object GameDumpsysParser {
+    // Android 13 emits one bracketed [Name:... Modes: {...}] record per package.
+    // Keep each match on its own record; never scan lazily across package boundaries.
     private val recordRegex = Regex(
-        """(?ms)(?:Package\s*:\s*|^\s*)([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\s*:? .*?Modes\s*:\s*\{([^}]*)\}"""
+        """\[Name:([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\s+Modes:\s*\{([^}]*)\}\]"""
     )
     private val modeRegex = Regex("""(\d+)\s*=\s*\[([^]]*)]""")
+    private val packageRegex = Regex("""[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+""")
 
     fun parseAllInterventions(dumpOutput: String): Map<String, GameInterventionRecord> {
         val records = linkedMapOf<String, GameInterventionRecord>()
@@ -21,6 +25,46 @@ object GameDumpsysParser {
 
     fun parsePackage(dumpOutput: String, packageName: String): GameInterventionRecord? =
         parseAllInterventions(dumpOutput)[packageName]
+
+    /**
+     * Parses: package.name=mode=2,downscaleFactor=0.70,useAngle=false,fps=
+     * Returns null only when the command itself could not be trusted by the caller.
+     */
+    fun parseDeviceConfigOverrides(
+        output: String,
+        activeRecords: Map<String, GameInterventionRecord>
+    ): Map<String, SavedGameOverride> {
+        val result = linkedMapOf<String, SavedGameOverride>()
+        output.lineSequence().forEach { line ->
+            val separator = line.indexOf('=')
+            if (separator <= 0) return@forEach
+            val packageName = line.substring(0, separator).trim()
+            if (!packageRegex.matches(packageName)) return@forEach
+            val values = line.substring(separator + 1).split(',')
+                .mapNotNull { part ->
+                    val index = part.indexOf('=')
+                    if (index <= 0) null
+                    else part.substring(0, index).trim() to part.substring(index + 1).trim()
+                }.toMap()
+            val mode = values["mode"]?.toIntOrNull()
+                ?: activeRecords[packageName]?.modes?.keys?.maxOrNull()
+                ?: return@forEach
+            if (mode !in 1..3) return@forEach
+            val scale = values["downscaleFactor"] ?: values["scaling"]
+            val fps = values["fps"]?.takeIf { it.isNotBlank() }
+            val useAngle = values["useAngle"]?.toBooleanStrictOrNull() ?: false
+            result[packageName] = SavedGameOverride(
+                packageName = packageName,
+                mode = mode,
+                downscaleFactor = scale?.takeIf { it.isNotBlank() },
+                fps = fps,
+                useAngle = useAngle,
+                forceSupported = true,
+                updatedAtEpochMs = System.currentTimeMillis()
+            )
+        }
+        return result
+    }
 
     private fun parseModes(block: String): Map<Int, GameModeIntervention> {
         val result = linkedMapOf<Int, GameModeIntervention>()
