@@ -28,8 +28,8 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
         require(mode in 1..3) { "Mode must be 1, 2, or 3" }
         val scaling = downscaleFactor?.let(::validateScale)
         val validatedFps = fps?.let(::validateFps)
-        val angleAvailable = hasAnglePackage()
-        val requestedAngle = useAngle && angleAvailable
+        // Avoid an extra shell process on the common path when ANGLE is not requested.
+        val requestedAngle = useAngle && hasAnglePackage()
 
         val values = mutableListOf("mode=$mode")
         scaling?.let { values += "downscaleFactor=$it" }
