@@ -105,7 +105,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         shizuku.start()
-        viewModelScope.launch { reloadSavedOverrides() }
         refreshAll()
     }
 
@@ -165,6 +164,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (loading.value) return@launch
             loading.value = true
             try {
+                // Load local cache first, then reconcile it against system state below.
+                reloadSavedOverrides()
                 // Populate the list first. Shell binding/dumpsys must never gate first paint or sheet opening.
                 val initialApps = loadInstalledApps(emptyMap())
                 apps.value = initialApps
