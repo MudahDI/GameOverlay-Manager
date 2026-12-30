@@ -106,11 +106,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         shizuku.start()
         viewModelScope.launch { reloadSavedOverrides() }
         refreshAll()
-        viewModelScope.launch {
-            shizuku.status.collect { status ->
-                if (status == ShizukuStatus.READY) refreshAll()
-            }
-        }
     }
 
     fun requestShizukuPermission() = shizuku.requestPermission()
