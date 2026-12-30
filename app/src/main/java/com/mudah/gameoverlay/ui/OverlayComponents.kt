@@ -34,7 +34,7 @@ private val gameModes = listOf(
     GameModeOption(3, "Battery")
 )
 
-private val scalePresets = listOf(1.00f, 0.90f, 0.85f, 0.80f, 0.75f, 0.70f, 0.65f, 0.60f, 0.55f, 0.50f, 0.45f, 0.40f, 0.35f, 0.30f)
+private val scalePresets = listOf(0.90f, 0.85f, 0.80f, 0.75f, 0.70f, 0.65f, 0.60f, 0.55f, 0.50f, 0.45f, 0.40f, 0.35f, 0.30f)
 private val fpsOptions = listOf("disable", "30", "45", "60", "90", "120")
 
 @Composable
@@ -222,24 +222,24 @@ fun OverlayConfigSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Render scale · $scalePercent%", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "30–90% applies downscale. 100% uses Reset to remove the override and restore the native configuration.",
+                    "Adjust from 30% to 90% in 1% increments, or choose a preset below.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Slider(
                     value = scale.coerceIn(0.30f, 0.90f),
-                    onValueChange = { scale = it },
+                    onValueChange = { scale = (it * 100f).toInt() / 100f },
                     valueRange = 0.30f..0.90f,
-                    steps = 11,
-                    enabled = mode in 2..3 && scale < 0.995f
+                    steps = 59,
+                    enabled = mode in 2..3
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(scalePresets) { preset ->
                         FilterChip(
                             selected = kotlin.math.abs(scale - preset) < 0.006f,
                             onClick = { scale = preset },
-                            enabled = mode in 2..3 || preset >= 0.995f,
-                            label = { Text(if (preset >= 0.995f) "100% · Reset" else "${(preset * 100).toInt()}%") }
+                            enabled = mode in 2..3,
+                            label = { Text("${(preset * 100).toInt()}%") }
                         )
                     }
                 }
@@ -300,16 +300,12 @@ fun OverlayConfigSheet(
                 }
                 Button(
                     onClick = {
-                        if (scale >= 0.995f) {
-                            onReset()
-                        } else {
-                            onApply(mode, scaleValue, fps, angle && angleAvailable, forceStop)
-                            onDismiss()
-                        }
+                        onApply(mode, scaleValue, fps, angle && angleAvailable, forceStop)
+                        onDismiss()
                     },
                     modifier = Modifier.weight(1.5f)
                 ) {
-                    Text(if (scale >= 0.995f) "Reset to native" else "Apply settings")
+                    Text("Apply settings")
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -320,25 +316,39 @@ fun OverlayConfigSheet(
 @Composable
 fun ConsoleLogSection(logs: List<ConsoleLogEntry>) {
     val latest = logs.firstOrNull { it.targetPackage != null } ?: logs.firstOrNull() ?: return
+    var expanded by remember { mutableStateOf(false) }
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 280.dp)
-                .verticalScroll(rememberScrollState()).padding(12.dp),
+            Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                "Console · ${latest.targetPackage ?: "system"}" +
-                    if (latest.exitCode >= 0) " · exit ${latest.exitCode}" else "",
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(latest.command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-            if (latest.stage != null) Text("Status: ${latest.stage}", fontWeight = FontWeight.Medium)
-            if (latest.stdout.isNotBlank()) Text(latest.stdout, style = MaterialTheme.typography.bodySmall)
-            if (latest.stderr.isNotBlank()) {
-                Text(latest.stderr, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+            ) {
+                Text(if (expanded) "Hide console ▲" else "Show console ▼")
+            }
+            if (expanded) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        "Console · ${latest.targetPackage ?: "system"}" +
+                            if (latest.exitCode >= 0) " · exit ${latest.exitCode}" else "",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(latest.command, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    if (latest.stage != null) Text("Status: ${latest.stage}", fontWeight = FontWeight.Medium)
+                    if (latest.stdout.isNotBlank()) Text(latest.stdout, style = MaterialTheme.typography.bodySmall)
+                    if (latest.stderr.isNotBlank()) {
+                        Text(latest.stderr, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }
