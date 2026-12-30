@@ -240,7 +240,6 @@ class UnsupportedGameBridge(private val shizuku: ShizukuManager) {
 
         // MyOS 13 can return 0 from cmd game reset without deleting the DeviceConfig key.
         shizuku.execute("cmd game reset \"$packageName\"")
-        shizuku.execute("cmd activity force-stop \"$packageName\"")
         return true
     }
 
