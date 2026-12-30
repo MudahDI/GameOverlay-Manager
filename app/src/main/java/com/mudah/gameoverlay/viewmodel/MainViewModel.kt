@@ -199,7 +199,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     useAngle && angle.value,
                     true
                 )
-                report.logs.forEach { (command, result) -> appendLog("Apply $packageName", command, result, report.stage) }
                 if (forceStop && report.stage != GameManagerStage.FAILED) {
                     val result = shizuku.execute("am force-stop $packageName")
                     appendLog("Force stop", "am force-stop $packageName", result, report.stage)
