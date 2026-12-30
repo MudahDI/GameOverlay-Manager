@@ -2,7 +2,6 @@ package com.mudah.gameoverlay.data
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.ServiceConnection
 import android.os.IBinder
 import android.os.RemoteException
 import com.mudah.gameoverlay.IShizukuShellService
@@ -41,7 +40,7 @@ class ShizukuManager(private val context: Context) {
         if (requestCode == REQUEST_CODE) refreshStatus()
     }
 
-    private val connection = object : ServiceConnection {
+    private val connection = object : Shizuku.UserServiceConnection() {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val service = IShizukuShellService.Stub.asInterface(binder)
             shellService = service
@@ -55,9 +54,6 @@ class ShizukuManager(private val context: Context) {
             bindDeferred = null
             refreshStatus()
         }
-
-        override fun onBindingDied(name: ComponentName?) = onServiceDisconnected(name)
-        override fun onNullBinding(name: ComponentName?) = onServiceDisconnected(name)
     }
 
     fun start() {
@@ -87,9 +83,7 @@ class ShizukuManager(private val context: Context) {
     }
 
     fun requestPermission() {
-        if (runCatching { Shizuku.pingBinder() }.getOrDefault(false) &&
-            Shizuku.shouldShowRequestPermissionRationale() == false
-        ) {
+        if (runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
             runCatching { Shizuku.requestPermission(REQUEST_CODE) }
         }
         refreshStatus()
@@ -121,13 +115,9 @@ class ShizukuManager(private val context: Context) {
     suspend fun execute(command: String): ShellResult = withContext(Dispatchers.IO) {
         require(command.isNotBlank()) { "Command cannot be blank" }
         try {
-            val service = ensureServiceBound()
-            val result = service.exec(command)
-            ShellResult(
-                stdout = result.getOrNull(0).orEmpty(),
-                stderr = result.getOrNull(1).orEmpty(),
-                exitCode = result.getOrNull(2)?.toIntOrNull() ?: -1
-            )
+            val result = ensureServiceBound().exec(command)
+            ShellResult(result.getOrNull(0).orEmpty(), result.getOrNull(1).orEmpty(),
+                result.getOrNull(2)?.toIntOrNull() ?: -1)
         } catch (e: RemoteException) {
             shellService = null
             refreshStatus()
