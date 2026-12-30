@@ -245,7 +245,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true
             try {
                 val results = prefs.reapplyAll(bridge)
-                val verified = results.count { it.second == null || it.second.stage == GameManagerStage.INTERVENTION_APPLIED }
+                val verified = results.count { result ->
+                    val report = result.second
+                    report == null || report.stage == GameManagerStage.INTERVENTION_APPLIED
+                }
                 banner.value = "Reapply selesai: $verified/${results.size} terverifikasi"
                 refreshAll()
             } catch (e: Exception) {
