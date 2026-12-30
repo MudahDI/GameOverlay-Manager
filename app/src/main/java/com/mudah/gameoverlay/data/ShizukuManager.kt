@@ -61,16 +61,30 @@ class ShizukuManager(private val context: Context) {
         }
     }
 
-    private val binderReceived = Shizuku.OnBinderReceivedListener { refreshStatus() }
+    // Shizuku callbacks may arrive from Binder-managed threads. Never allow an
+    // exception to escape a callback and terminate the host application.
+    private val binderReceived = Shizuku.OnBinderReceivedListener {
+        runCatching { refreshStatus() }
+    }
     private val binderDead = Shizuku.OnBinderDeadListener {
         remoteService = null
-        pendingConnection?.completeExceptionally(IllegalStateException("Shizuku binder died"))
+        pendingConnection?.let { pending ->
+            runCatching { pending.completeExceptionally(IllegalStateException("Shizuku binder died")) }
+        }
         _status.value = ShizukuStatus.NOT_RUNNING
     }
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (requestCode == REQUEST_CODE) {
-            _status.value = if (grantResult == PackageManager.PERMISSION_GRANTED) ShizukuStatus.READY else ShizukuStatus.PERMISSION_DENIED
-            refreshStatus()
+            val next = runCatching {
+                val alive = Shizuku.pingBinder()
+                when {
+                    !alive -> ShizukuStatus.NOT_RUNNING
+                    grantResult == PackageManager.PERMISSION_GRANTED &&
+                        Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> ShizukuStatus.READY
+                    else -> ShizukuStatus.PERMISSION_DENIED
+                }
+            }.getOrDefault(ShizukuStatus.NOT_RUNNING)
+            _status.value = next
         }
     }
 
@@ -78,9 +92,9 @@ class ShizukuManager(private val context: Context) {
     fun start() {
         if (started) return
         started = true
-        Shizuku.addBinderReceivedListenerSticky(binderReceived)
-        Shizuku.addBinderDeadListener(binderDead)
-        Shizuku.addRequestPermissionResultListener(permissionListener)
+        runCatching { Shizuku.addBinderReceivedListenerSticky(binderReceived) }
+        runCatching { Shizuku.addBinderDeadListener(binderDead) }
+        runCatching { Shizuku.addRequestPermissionResultListener(permissionListener) }
         refreshStatus()
     }
 
@@ -88,9 +102,9 @@ class ShizukuManager(private val context: Context) {
     fun stop() {
         if (!started) return
         started = false
-        Shizuku.removeBinderReceivedListener(binderReceived)
-        Shizuku.removeBinderDeadListener(binderDead)
-        Shizuku.removeRequestPermissionResultListener(permissionListener)
+        runCatching { Shizuku.removeBinderReceivedListener(binderReceived) }
+        runCatching { Shizuku.removeBinderDeadListener(binderDead) }
+        runCatching { Shizuku.removeRequestPermissionResultListener(permissionListener) }
         runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, false) }
         remoteService = null
         pendingConnection?.cancel()
@@ -114,11 +128,8 @@ class ShizukuManager(private val context: Context) {
             _status.value = ShizukuStatus.NOT_RUNNING
             return
         }
-        try {
-            Shizuku.requestPermission(REQUEST_CODE)
-        } catch (_: Exception) {
-            refreshStatus()
-        }
+        runCatching { Shizuku.requestPermission(REQUEST_CODE) }
+            .onFailure { refreshStatus() }
     }
 
     private suspend fun connectUserService(): IShizukuShellService {
